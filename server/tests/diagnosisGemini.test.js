@@ -486,6 +486,30 @@ test('Google Gemini Free-Tier Car Diagnosis Suite', async (t) => {
       assert.equal(delRes.status, 200);
       assert.equal(delRes.data.config.configured, false);
       assert.ok(!fs.existsSync(cfgPath));
+
+      // Dirty iOS/RTL paste with BiDi mark, prefix, quotes, and trailing newline is sanitized cleanly
+      const dirtySave = await api(port, '/api/admin/ai-config', {
+        method: 'PUT',
+        token: adminToken,
+        body: { api_key: `\u200fGEMINI_API_KEY="${fakeKey}"\n`, model: 'gemini-3.5-flash-lite' },
+      });
+      assert.equal(dirtySave.status, 200);
+      assert.equal(dirtySave.data.config.configured, true);
+      assert.equal(dirtySave.data.config.key_hint, '••••3210');
+      assert.ok(!JSON.stringify(dirtySave.data).includes(fakeKey));
+
+      mock.state.mode = 'ok_en';
+      const dirtyTest = await api(port, '/api/admin/ai-config/test', {
+        method: 'POST',
+        token: adminToken,
+        body: { lang: 'en' },
+      });
+      assert.equal(dirtyTest.status, 200);
+      assert.equal(dirtyTest.data.ok, true);
+
+      // Clean up after dirty test
+      await api(port, '/api/admin/ai-config', { method: 'DELETE', token: adminToken });
+      assert.ok(!fs.existsSync(cfgPath));
     } finally {
       await stopAppServer(srv);
     }

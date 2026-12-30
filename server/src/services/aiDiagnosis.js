@@ -141,6 +141,32 @@ function createValidationError(en, ar) {
   return err;
 }
 
+function sanitizePastedApiKey(raw) {
+  let cleaned = String(raw || '')
+    // Remove invisible BiDi and zero-width marks that iOS/Arabic copy-paste can insert
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/[\r\n]+/g, '')
+    .trim();
+
+  // Strip optional shell export / env var assignment prefixes
+  cleaned = cleaned.replace(/^(?:export\s+)?(?:GEMINI_API_KEY|API_KEY)\s*=\s*/i, '').trim();
+
+  // Strip matching surrounding quotes or backticks
+  if (
+    cleaned.length >= 2 &&
+    (
+      (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+      (cleaned.startsWith("'") && cleaned.endsWith("'")) ||
+      (cleaned.startsWith('`') && cleaned.endsWith('`'))
+    )
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+
+  return cleaned;
+}
+
 function saveStoredAiConfig({ apiKey, model } = {}) {
   const existing = readStoredAiConfig() || { apiKey: '', model: '' };
 
@@ -158,15 +184,27 @@ function saveStoredAiConfig({ apiKey, model } = {}) {
 
   let nextKey = existing.apiKey || '';
   if (apiKey !== undefined && apiKey !== null && String(apiKey).trim() !== '') {
-    const candidateKey = String(apiKey).trim();
+    const candidateKey = sanitizePastedApiKey(apiKey);
+    if (!candidateKey) {
+      throw createValidationError(
+        'Please paste your Google AI Studio API key first.',
+        'يُرجى لصق مفتاح Google AI Studio أولاً.'
+      );
+    }
+    if (/\s/.test(candidateKey)) {
+      throw createValidationError(
+        'API key cannot contain spaces — make sure you copied only the key starting with AIza...',
+        'المفتاح لا يجب أن يحتوي على مسافات — تأكد إنك نسخت المفتاح فقط اللي بيبدأ بـ AIza...'
+      );
+    }
     if (
       candidateKey.length < 15 ||
       candidateKey.length > 256 ||
-      /[\s\x00-\x1f\x7f]/.test(candidateKey)
+      /[\x00-\x1f\x7f]/.test(candidateKey)
     ) {
       throw createValidationError(
         'Invalid API key format (must be 15–256 non-whitespace characters).',
-        'صيغة مفتاح API غير صالحة (يجب أن يكون بين 15 و256 حرفاً بدون مسافات).'
+        'صيغة مفتاح API غير صالحة (يجب أن يكون بين 15 و256 حرفاً بدون مسافات أو رموز تحكم).'
       );
     }
     nextKey = candidateKey;
@@ -174,8 +212,8 @@ function saveStoredAiConfig({ apiKey, model } = {}) {
 
   if (!nextKey) {
     throw createValidationError(
-      'Please enter a Google AI Studio API key.',
-      'يُرجى إدخال مفتاح Google AI Studio.'
+      'Please paste your Google AI Studio API key first.',
+      'يُرجى لصق مفتاح Google AI Studio أولاً.'
     );
   }
 

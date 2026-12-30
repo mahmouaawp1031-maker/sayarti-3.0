@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Download, Upload, Check, X, KeyRound, Trash2 } from 'lucide-react';
+import { Download, Upload, Check, X, KeyRound, Trash2, Eye, EyeOff } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiRequest, formatEgp, formatDate } from '../api/client';
 
@@ -20,6 +20,9 @@ export default function AdminDashboard() {
   const [aiConfig, setAiConfig] = useState(null);
   const [aiForm, setAiForm] = useState({ api_key: '', model: 'gemini-3.5-flash-lite' });
   const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [aiSuccess, setAiSuccess] = useState('');
+  const [showAiKey, setShowAiKey] = useState(false);
   const [aiTestResult, setAiTestResult] = useState(null);
   const [pwForm, setPwForm] = useState({ current_password: '', new_password: '' });
   const [pwMsg, setPwMsg] = useState('');
@@ -62,6 +65,8 @@ export default function AdminDashboard() {
     e.preventDefault();
     setAiBusy(true);
     setMsg('');
+    setAiError('');
+    setAiSuccess('');
     setAiTestResult(null);
     try {
       const res = await apiRequest('/admin/ai-config', {
@@ -70,9 +75,10 @@ export default function AdminDashboard() {
       });
       setAiConfig(res.config);
       setAiForm((prev) => ({ ...prev, api_key: '' }));
-      setMsg(t('aiSavedMsg'));
+      setShowAiKey(false);
+      setAiSuccess(t('aiSavedMsg'));
     } catch (err) {
-      setMsg(lang === 'ar' ? (err.data?.error_ar || err.message) : (err.data?.error || err.message));
+      setAiError(lang === 'ar' ? (err.data?.error_ar || err.message) : (err.data?.error || err.message));
     } finally {
       setAiBusy(false);
     }
@@ -81,8 +87,25 @@ export default function AdminDashboard() {
   const testAiConfig = async () => {
     setAiBusy(true);
     setAiTestResult(null);
+    setAiError('');
+    setAiSuccess('');
     setMsg('');
     try {
+      if (aiForm.api_key.trim().length > 0) {
+        try {
+          const savedRes = await apiRequest('/admin/ai-config', {
+            method: 'PUT',
+            body: { api_key: aiForm.api_key, model: aiForm.model },
+          });
+          setAiConfig(savedRes.config);
+          setAiForm((prev) => ({ ...prev, api_key: '' }));
+          setShowAiKey(false);
+          setAiSuccess(t('aiSavedMsg'));
+        } catch (saveErr) {
+          setAiError(lang === 'ar' ? (saveErr.data?.error_ar || saveErr.message) : (saveErr.data?.error || saveErr.message));
+          return;
+        }
+      }
       const res = await apiRequest('/admin/ai-config/test', {
         method: 'POST',
         body: { lang },
@@ -103,13 +126,15 @@ export default function AdminDashboard() {
   const clearAiConfig = async () => {
     setAiBusy(true);
     setAiTestResult(null);
+    setAiError('');
+    setAiSuccess('');
     setMsg('');
     try {
       const res = await apiRequest('/admin/ai-config', { method: 'DELETE' });
       setAiConfig(res.config);
-      setMsg(t('aiClearedMsg'));
+      setAiSuccess(t('aiClearedMsg'));
     } catch (err) {
-      setMsg(lang === 'ar' ? (err.data?.error_ar || err.message) : (err.data?.error || err.message));
+      setAiError(lang === 'ar' ? (err.data?.error_ar || err.message) : (err.data?.error || err.message));
     } finally {
       setAiBusy(false);
     }
@@ -302,17 +327,33 @@ export default function AdminDashboard() {
               <div className="grid-2">
                 <div className="field">
                   <label className="label" htmlFor="admin-gemini-key-input">{t('aiKeyInputLabel')}</label>
-                  <input
-                    id="admin-gemini-key-input"
-                    type="password"
-                    className="input mono"
-                    autoComplete="off"
-                    spellCheck={false}
-                    dir="ltr"
-                    placeholder={aiConfig?.has_stored_key ? t('aiKeyKeepPlaceholder') : 'AIza...'}
-                    value={aiForm.api_key}
-                    onChange={(e) => setAiForm({ ...aiForm, api_key: e.target.value })}
-                  />
+                  <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                    <input
+                      id="admin-gemini-key-input"
+                      type={showAiKey ? 'text' : 'password'}
+                      className="input mono"
+                      style={{ flex: 1, minWidth: 0 }}
+                      autoComplete="off"
+                      spellCheck={false}
+                      dir="ltr"
+                      placeholder={aiConfig?.has_stored_key ? t('aiKeyKeepPlaceholder') : 'AIza...'}
+                      value={aiForm.api_key}
+                      onChange={(e) => {
+                        setAiForm({ ...aiForm, api_key: e.target.value });
+                        if (aiError) setAiError('');
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => setShowAiKey((v) => !v)}
+                      aria-label={showAiKey ? (lang === 'ar' ? 'إخفاء المفتاح' : 'Hide key') : (lang === 'ar' ? 'إظهار المفتاح' : 'Show key')}
+                      style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+                    >
+                      {showAiKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                      <span>{showAiKey ? (lang === 'ar' ? 'إخفاء' : 'Hide') : (lang === 'ar' ? 'إظهار' : 'Show')}</span>
+                    </button>
+                  </div>
                 </div>
                 <div className="field">
                   <label className="label" htmlFor="admin-gemini-model-select">{t('aiModelLabel')}</label>
@@ -330,6 +371,17 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
+              {aiError && (
+                <div className="alert alert-warn small" role="alert" id="admin-gemini-error">
+                  {aiError}
+                </div>
+              )}
+              {aiSuccess && (
+                <div className="alert alert-success small" role="status" id="admin-gemini-success">
+                  {aiSuccess}
+                </div>
+              )}
+
               <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                 <button type="submit" className="btn btn-primary" disabled={aiBusy}>
                   <KeyRound size={15} /> {t('aiSaveKeyBtn')}
@@ -337,7 +389,7 @@ export default function AdminDashboard() {
                 <button
                   type="button"
                   className="btn btn-outline"
-                  disabled={aiBusy || !aiConfig?.configured}
+                  disabled={aiBusy || !(aiConfig?.configured || aiForm.api_key.trim().length > 0)}
                   onClick={testAiConfig}
                   id="admin-gemini-test-btn"
                 >
