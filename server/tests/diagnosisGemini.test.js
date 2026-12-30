@@ -9,7 +9,7 @@ const os = require('node:os');
 const SERVER_DIR = path.resolve(__dirname, '..');
 
 function startMockGeminiServer() {
-  const state = { requests: [], mode: 'ok_ar', lastStatus: 200 };
+  const state = { requests: [], mode: 'ok_ar', lastStatus: 200, transient503Hits: 0 };
   const server = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (chunk) => { raw += chunk; });
@@ -52,6 +52,18 @@ function startMockGeminiServer() {
             code: 401,
             status: 'UNAUTHENTICATED',
             message: 'API key not valid (simulated secret leaked-value-check)',
+          },
+        }));
+      }
+
+      if (state.mode === 'transient_503_then_ok_ar' && state.transient503Hits === 0) {
+        state.transient503Hits += 1;
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({
+          error: {
+            code: 503,
+            status: 'UNAVAILABLE',
+            message: 'This model is currently experiencing high demand.',
           },
         }));
       }
@@ -337,6 +349,22 @@ test('Google Gemini Free-Tier Car Diagnosis Suite', async (t) => {
       assert.equal(aRes.data.ai_status, 'auth_error');
       assert.ok(!JSON.stringify(aRes.data).includes('leaked-value-check'));
       assert.ok(!JSON.stringify(aRes.data).includes('standin_secret_token_xyz'));
+
+      // Upstream transient 503 -> automatically retries exact same free-tier model and succeeds
+      mock.state.mode = 'transient_503_then_ok_ar';
+      mock.state.transient503Hits = 0;
+      mock.state.requests = [];
+      const retryRes = await api(port, '/api/diagnosis/analyze', {
+        method: 'POST',
+        body: { brand_id: 1, model_id: 1, symptoms: 'رجة خفيفة في المحرك على السلانسيه', dtc_codes: 'P0300', lang: 'ar' },
+      });
+      assert.equal(retryRes.status, 200);
+      assert.equal(retryRes.data.ai_status, 'completed');
+      assert.equal(retryRes.data.model_used, 'gemini-3.5-flash-lite');
+      assert.ok(retryRes.data.ai_result && retryRes.data.ai_result.summary.length > 0);
+      assert.equal(mock.state.requests.length, 2);
+      assert.equal(mock.state.requests[0].url, '/v1beta/models/gemini-3.5-flash-lite:generateContent');
+      assert.equal(mock.state.requests[1].url, '/v1beta/models/gemini-3.5-flash-lite:generateContent');
 
       // Invalid DTC code format -> HTTP 400
       const badDtc = await api(port, '/api/diagnosis/analyze', {

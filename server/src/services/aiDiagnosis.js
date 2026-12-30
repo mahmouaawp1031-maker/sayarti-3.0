@@ -549,6 +549,21 @@ function classifyGeminiHttpError(status, errJson, headers, model) {
     };
   }
 
+  // Transient server overload / high demand (503)
+  if (status === 503) {
+    return {
+      ai_status: 'provider_error',
+      provider_used: 'gemini',
+      model_used: model,
+      ai_result: null,
+      retry_after_seconds: null,
+      message_en:
+        'Google Gemini free-tier servers are momentarily busy due to high demand. Please try again in a few seconds. Verified database references remain available below.',
+      message_ar:
+        'خوادم Google Gemini المجانية عليها ضغط مؤقت الآن. يُرجى المحاولة مجدداً بعد ثوانٍ قليلة. لا تزال إرشادات قاعدة البيانات الموثقة متاحة أدناه.',
+    };
+  }
+
   return {
     ai_status: 'provider_error',
     provider_used: 'gemini',
@@ -565,106 +580,121 @@ function classifyGeminiHttpError(status, errJson, headers, model) {
 async function callGeminiFreeTier({ systemInstruction, userPrompt, cfg, lang }) {
   const baseUrl = resolveGeminiBaseUrl();
   const url = `${baseUrl}/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30000);
+  const maxAttempts = 3;
+  const baseDelayMs = process.env.NODE_ENV === 'test' ? 40 : 900;
 
-  try {
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': cfg.apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemInstruction }],
-        },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: userPrompt }],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseSchema: RESPONSE_SCHEMA,
-        },
-      }),
-      signal: controller.signal,
-    });
-
-    if (!resp.ok) {
-      let errJson = null;
-      try {
-        errJson = await resp.json();
-      } catch {
-        errJson = null;
-      }
-      return classifyGeminiHttpError(resp.status, errJson, resp.headers, cfg.model);
-    }
-
-    const data = await resp.json();
-    const candidate = data?.candidates?.[0];
-    const parts = candidate?.content?.parts;
-    const text = Array.isArray(parts)
-      ? parts.map((p) => (typeof p?.text === 'string' && !p?.thought ? p.text : '')).join('').trim()
-      : '';
-
-    if (!text) {
-      return {
-        ai_status: 'provider_error',
-        provider_used: 'gemini',
-        model_used: cfg.model,
-        ai_result: null,
-        retry_after_seconds: null,
-        message_en:
-          'Google Gemini returned an empty response (possibly filtered or interrupted). Please refine your symptom description and try again.',
-        message_ar:
-          'أعادت خدمة Google Gemini رداً فارغاً. يُرجى توضيح وصف الأعراض بشكل أدق والمحاولة مرة أخرى.',
-      };
-    }
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25000);
 
     try {
-      const normalized = parseAiJson(text, lang);
-      return {
-        ai_status: 'completed',
-        provider_used: 'gemini',
-        model_used: cfg.model,
-        ai_result: normalized,
-        retry_after_seconds: null,
-        message_en: null,
-        message_ar: null,
-      };
-    } catch {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': cfg.apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemInstruction }],
+          },
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: userPrompt }],
+            },
+          ],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: RESPONSE_SCHEMA,
+          },
+        }),
+        signal: controller.signal,
+      });
+
+      if (!resp.ok) {
+        // Retry only transient HTTP 503 high-demand errors on the exact same free-tier model
+        if (resp.status === 503 && attempt < maxAttempts) {
+          try {
+            await resp.text();
+          } catch {
+            // Ignore body drain errors before retrying
+          }
+          await new Promise((r) => setTimeout(r, baseDelayMs * attempt));
+          continue;
+        }
+        let errJson = null;
+        try {
+          errJson = await resp.json();
+        } catch {
+          errJson = null;
+        }
+        return classifyGeminiHttpError(resp.status, errJson, resp.headers, cfg.model);
+      }
+
+      const data = await resp.json();
+      const candidate = data?.candidates?.[0];
+      const parts = candidate?.content?.parts;
+      const text = Array.isArray(parts)
+        ? parts.map((p) => (typeof p?.text === 'string' && !p?.thought ? p.text : '')).join('').trim()
+        : '';
+
+      if (!text) {
+        return {
+          ai_status: 'provider_error',
+          provider_used: 'gemini',
+          model_used: cfg.model,
+          ai_result: null,
+          retry_after_seconds: null,
+          message_en:
+            'Google Gemini returned an empty response (possibly filtered or interrupted). Please refine your symptom description and try again.',
+          message_ar:
+            'أعادت خدمة Google Gemini رداً فارغاً. يُرجى توضيح وصف الأعراض بشكل أدق والمحاولة مرة أخرى.',
+        };
+      }
+
+      try {
+        const normalized = parseAiJson(text, lang);
+        return {
+          ai_status: 'completed',
+          provider_used: 'gemini',
+          model_used: cfg.model,
+          ai_result: normalized,
+          retry_after_seconds: null,
+          message_en: null,
+          message_ar: null,
+        };
+      } catch {
+        return {
+          ai_status: 'provider_error',
+          provider_used: 'gemini',
+          model_used: cfg.model,
+          ai_result: null,
+          retry_after_seconds: null,
+          message_en:
+            'Google Gemini returned an unexpected format that could not be parsed safely. Please try again.',
+          message_ar:
+            'أعادت خدمة Google Gemini تنسيقاً غير متوقع تعذر تحليله بأمان. يُرجى المحاولة مجدداً.',
+        };
+      }
+    } catch (err) {
+      const isAbort = err?.name === 'AbortError';
       return {
         ai_status: 'provider_error',
         provider_used: 'gemini',
         model_used: cfg.model,
         ai_result: null,
         retry_after_seconds: null,
-        message_en:
-          'Google Gemini returned an unexpected format that could not be parsed safely. Please try again.',
-        message_ar:
-          'أعادت خدمة Google Gemini تنسيقاً غير متوقع تعذر تحليله بأمان. يُرجى المحاولة مجدداً.',
+        message_en: isAbort
+          ? 'The request to Google Gemini timed out. Please try again shortly.'
+          : 'Unable to reach Google Gemini right now. Please try again shortly.',
+        message_ar: isAbort
+          ? 'انتهت مهلة الاتصال بخدمة Google Gemini. يُرجى المحاولة مجدداً بعد قليل.'
+          : 'تعذر الاتصال بخدمة Google Gemini حالياً. يُرجى المحاولة مجدداً بعد قليل.',
       };
+    } finally {
+      clearTimeout(timeout);
     }
-  } catch (err) {
-    const isAbort = err?.name === 'AbortError';
-    return {
-      ai_status: 'provider_error',
-      provider_used: 'gemini',
-      model_used: cfg.model,
-      ai_result: null,
-      retry_after_seconds: null,
-      message_en: isAbort
-        ? 'The request to Google Gemini timed out. Please try again shortly.'
-        : 'Unable to reach Google Gemini right now. Please try again shortly.',
-      message_ar: isAbort
-        ? 'انتهت مهلة الاتصال بخدمة Google Gemini. يُرجى المحاولة مجدداً بعد قليل.'
-        : 'تعذر الاتصال بخدمة Google Gemini حالياً. يُرجى المحاولة مجدداً بعد قليل.',
-    };
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
