@@ -1,0 +1,14 @@
+node_modules
+server/node_modules
+client/node_modules
+client/dist
+data
+server/data
+.git
+.env
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.gemini_config.json
+.jwt_secret

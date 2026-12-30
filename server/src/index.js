@@ -110,7 +110,7 @@ app.use((err, _req, res, _next) => {
 });
 
 const PORT = Number(process.env.PORT || 4000);
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`[Sayarti 3.0] Server running on http://localhost:${PORT}`);
 });
 
