@@ -3,19 +3,21 @@ services:
     name: sayarti-3-0
     runtime: node
     plan: free
-    buildCommand: npm run install:all && npm run build
+    buildCommand: npm --prefix server install && npm --prefix client install --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: 22.14.0
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
       - key: JWT_SECRET
         generateValue: true
-      - key: GEMINI_API_KEY
-        sync: false
       - key: ADMIN_BOOTSTRAP_EMAIL
-        sync: false
+        value: admin@sayarti.eg
       - key: ADMIN_BOOTSTRAP_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
         sync: false
