@@ -1,0 +1,72 @@
+/* Sayarti 3.0 Design Tokens — Automotive Teal-Petrol (Light & Dark) */
+:root {
+  --font-sans: 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Light Theme */
+  --bg: #f5f7f9;
+  --surface: #ffffff;
+  --surface-elevated: #f0f4f7;
+  --surface-hover: #e8eef2;
+  --border: #d8e1e8;
+  --border-strong: #bcc9d4;
+
+  --text: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #5b6b7d;
+
+  --primary: #0b5d6b;
+  --primary-hover: #094a55;
+  --primary-soft: #e3f1f3;
+  --primary-ink: #ffffff;
+
+  --amber: #b45309;
+  --amber-soft: #fef3c7;
+  --green: #15803d;
+  --green-soft: #dcfce7;
+  --red: #b91c1c;
+  --red-soft: #fee2e2;
+  --slate-badge: #475569;
+  --slate-soft: #e2e8f0;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 14px 36px rgba(15, 23, 42, 0.14);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --nav-height: 64px;
+  --bottom-nav-height: 66px;
+  --container-max: 1220px;
+}
+
+[data-theme='dark'] {
+  --bg: #0c1219;
+  --surface: #141d26;
+  --surface-elevated: #1b2733;
+  --surface-hover: #223140;
+  --border: #263544;
+  --border-strong: #374a5d;
+
+  --text: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --primary: #22b8cf;
+  --primary-hover: #3bc9db;
+  --primary-soft: #10323a;
+  --primary-ink: #04252b;
+
+  --amber: #fbbf24;
+  --amber-soft: #3a2b0d;
+  --green: #4ade80;
+  --green-soft: #0f2f1e;
+  --red: #f87171;
+  --red-soft: #3c1618;
+  --slate-badge: #cbd5e1;
+  --slate-soft: #1e293b;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+}

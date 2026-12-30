@@ -1,0 +1,16 @@
+node_modules/
+client/dist/
+server/data/*.db
+server/data/*.db-wal
+server/data/*.db-shm
+server/data/.jwt_secret
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/.jwt_secret
+data/.gemini_config.json
+server/data/.gemini_config.json
+*.gemini_config.json
+.env
+*.log
+.DS_Store

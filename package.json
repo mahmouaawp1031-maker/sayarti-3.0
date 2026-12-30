@@ -1,0 +1,17 @@
+{
+  "name": "sayarti-3.0",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Sayarti 3.0 — Egyptian Automotive Database, Spare Parts, Price Comparison & Maintenance Platform",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "migrate": "npm --prefix server run migrate",
+    "seed": "npm --prefix server run seed",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "dev": "node scripts/dev.js",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start",
+    "test": "npm --prefix server test"
+  }
+}

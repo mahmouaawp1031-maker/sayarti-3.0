@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Sayarti 3.0">
+  <rect width="64" height="64" rx="14" fill="#1d4ed8"/>
+  <g fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M16 34l4.2-10.5A5 5 0 0 1 24.8 20h14.4a5 5 0 0 1 4.6 3.5L48 34"/>
+    <rect x="13" y="34" width="38" height="12" rx="4"/>
+    <path d="M17 46v3a2 2 0 0 0 2 2h3a2 2 0 0 0 2-2v-3"/>
+    <path d="M40 46v3a2 2 0 0 0 2 2h3a2 2 0 0 0 2-2v-3"/>
+    <circle cx="21" cy="40" r="2" fill="#ffffff" stroke="none"/>
+    <circle cx="43" cy="40" r="2" fill="#ffffff" stroke="none"/>
+    <path d="M26 40h12"/>
+  </g>
+</svg>
