@@ -17,6 +17,35 @@ router.get('/supplier/profile', requireRole('supplier'), (req, res) => {
 router.put('/supplier/profile', requireRole('supplier'), (req, res) => {
   const db = getDb();
   const b = req.body || {};
+  const existing = db.prepare('SELECT latitude, longitude FROM suppliers WHERE user_id = ?').get(req.user.id);
+  if (!existing) return res.status(404).json({ error: 'Supplier profile missing', error_ar: 'ملف المورد غير موجود' });
+
+  let nextLat = existing.latitude;
+  if (Object.prototype.hasOwnProperty.call(b, 'latitude')) {
+    if (b.latitude === '' || b.latitude === null || b.latitude === undefined) {
+      nextLat = null;
+    } else {
+      const parsed = toNullableNumber(b.latitude);
+      if (parsed === null || parsed < -90 || parsed > 90) {
+        return res.status(400).json({ error: 'Invalid latitude (must be between -90 and 90)', error_ar: 'خط العرض غير صالح (يجب أن يكون بين -90 و 90)' });
+      }
+      nextLat = parsed;
+    }
+  }
+
+  let nextLng = existing.longitude;
+  if (Object.prototype.hasOwnProperty.call(b, 'longitude')) {
+    if (b.longitude === '' || b.longitude === null || b.longitude === undefined) {
+      nextLng = null;
+    } else {
+      const parsed = toNullableNumber(b.longitude);
+      if (parsed === null || parsed < -180 || parsed > 180) {
+        return res.status(400).json({ error: 'Invalid longitude (must be between -180 and 180)', error_ar: 'خط الطول غير صالح (يجب أن يكون بين -180 و 180)' });
+      }
+      nextLng = parsed;
+    }
+  }
+
   db.prepare(`
     UPDATE suppliers SET
       business_name_en = COALESCE(?, business_name_en),
@@ -25,6 +54,8 @@ router.put('/supplier/profile', requireRole('supplier'), (req, res) => {
       city = COALESCE(?, city),
       address_en = COALESCE(?, address_en),
       address_ar = COALESCE(?, address_ar),
+      latitude = ?,
+      longitude = ?,
       phone = COALESCE(?, phone),
       whatsapp = COALESCE(?, whatsapp),
       website = COALESCE(?, website),
@@ -34,7 +65,9 @@ router.put('/supplier/profile', requireRole('supplier'), (req, res) => {
     WHERE user_id = ?
   `).run(
     b.business_name_en || null, b.business_name_ar || null, b.governorate || null, b.city || null,
-    b.address_en || null, b.address_ar || null, b.phone || null, b.whatsapp || null,
+    b.address_en || null, b.address_ar || null,
+    nextLat, nextLng,
+    b.phone || null, b.whatsapp || null,
     b.website || null, b.commercial_reg_no || null, b.tax_card_no || null, req.user.id
   );
   res.json({ profile: db.prepare('SELECT * FROM suppliers WHERE user_id = ?').get(req.user.id) });

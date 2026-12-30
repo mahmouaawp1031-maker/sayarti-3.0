@@ -14,6 +14,7 @@ function escapeHtml(value) {
 function pinColor(sourceType, active) {
   if (active) return '#dc2626';
   if (sourceType === 'official_agent') return '#d97706';
+  if (sourceType === 'verified_supplier') return '#7c3aed';
   if (sourceType === 'osm_live') return '#2563eb';
   return '#0b5d6b';
 }
@@ -41,10 +42,17 @@ export default function ServiceCenterMap({
   selectedId,
   onSelect,
   lang,
+  pickMode = false,
+  onMapPick,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const markersRef = useRef([]);
+  const onMapPickRef = useRef(onMapPick);
+  const pickModeRef = useRef(pickMode);
+
+  useEffect(() => { onMapPickRef.current = onMapPick; }, [onMapPick]);
+  useEffect(() => { pickModeRef.current = pickMode; }, [pickMode]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -53,6 +61,15 @@ export default function ServiceCenterMap({
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 18,
     }).addTo(mapRef.current);
+
+    mapRef.current.on('click', (e) => {
+      if (pickModeRef.current && onMapPickRef.current) {
+        onMapPickRef.current({
+          lat: Number(e.latlng.lat.toFixed(6)),
+          lng: Number(e.latlng.lng.toFixed(6)),
+        });
+      }
+    });
 
     const resizeTimer = setTimeout(() => {
       mapRef.current?.invalidateSize();
@@ -97,9 +114,11 @@ export default function ServiceCenterMap({
       const name = lang === 'ar' ? (c.name_ar || c.name_en) : (c.name_en || c.name_ar);
       const sourceLabel = c.source_type === 'official_agent'
         ? (lang === 'ar' ? 'توكيل رسمي موثق' : 'Verified Official Agent')
-        : c.source_type === 'osm_live'
-          ? (lang === 'ar' ? 'ورشة من خرائط OSM' : 'OpenStreetMap Workshop')
-          : (lang === 'ar' ? 'مركز شريك موثق' : 'Verified Partner Center');
+        : c.source_type === 'verified_supplier'
+          ? (lang === 'ar' ? 'مورد قطع غيار موثق' : 'Verified Parts Supplier')
+          : c.source_type === 'osm_live'
+            ? (lang === 'ar' ? 'ورشة من خرائط OSM' : 'OpenStreetMap Workshop')
+            : (lang === 'ar' ? 'مركز شريك موثق' : 'Verified Partner Center');
 
       const phone = c.phone ? String(c.phone).trim() : '';
       const telHref = safeTelHref(phone);
@@ -122,7 +141,9 @@ export default function ServiceCenterMap({
       })
         .addTo(map)
         .bindPopup(parts.join(''))
-        .on('click', () => onSelect?.(c));
+        .on('click', () => {
+          if (!pickModeRef.current) onSelect?.(c);
+        });
 
       markersRef.current.push(marker);
       bounds.push([lat, lng]);
@@ -143,8 +164,9 @@ export default function ServiceCenterMap({
       style={{
         width: '100%',
         height: '400px',
-        border: '1px solid var(--border)',
+        border: pickMode ? '2px solid #7c3aed' : '1px solid var(--border)',
         borderRadius: 'var(--radius-md)',
+        cursor: pickMode ? 'crosshair' : undefined,
         zIndex: 0,
       }}
       id="service-center-map"

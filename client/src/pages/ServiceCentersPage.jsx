@@ -18,13 +18,16 @@ export default function ServiceCentersPage() {
   const [governorates, setGovernorates] = useState([]);
   const [brands, setBrands] = useState([]);
   const [dbCenters, setDbCenters] = useState([]);
+  const [supplierPins, setSupplierPins] = useState([]);
   const [osmCenters, setOsmCenters] = useState([]);
   const [selected, setSelected] = useState(null);
   const [gov, setGov] = useState('');
   const [brand, setBrand] = useState('');
-  const [sourceFilter, setSourceFilter] = useState('all'); // all | official | osm
+  const [sourceFilter, setSourceFilter] = useState('all'); // all | official | suppliers | osm
   const [showOsm, setShowOsm] = useState(true);
   const [userCoords, setUserCoords] = useState(null);
+  const [locating, setLocating] = useState(false);
+  const [pickMode, setPickMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [osmLoading, setOsmLoading] = useState(false);
   const [osmError, setOsmError] = useState(false);
@@ -61,8 +64,10 @@ export default function ServiceCentersPage() {
       }
       const d = await apiRequest(`/service-centers?${sp.toString()}`);
       setDbCenters(d.centers || []);
+      setSupplierPins(d.suppliers_with_location || []);
     } catch {
       setDbCenters([]);
+      setSupplierPins([]);
     } finally {
       setLoading(false);
     }
@@ -74,7 +79,7 @@ export default function ServiceCentersPage() {
 
   useEffect(() => {
     let cancelled = false;
-    if (!showOsm || sourceFilter === 'official') {
+    if (!showOsm || sourceFilter === 'official' || sourceFilter === 'suppliers') {
       setOsmCenters([]);
       setOsmError(false);
       setOsmLoading(false);
@@ -104,56 +109,92 @@ export default function ServiceCentersPage() {
   const visibleCenters = useMemo(() => {
     let list = [];
     if (sourceFilter === 'all') {
-      list = [...dbCenters, ...(showOsm ? osmCenters : [])];
+      list = [...dbCenters, ...supplierPins, ...(showOsm ? osmCenters : [])];
     } else if (sourceFilter === 'official') {
       list = [...dbCenters];
+    } else if (sourceFilter === 'suppliers') {
+      list = [...supplierPins];
     } else if (sourceFilter === 'osm') {
       list = showOsm ? [...osmCenters] : [];
     }
     if (brand && sourceFilter === 'all') {
-      // Keep official/partner centers filtered by brand on top; still include OSM if user keeps OSM toggled on
       const bLower = brand.toLowerCase();
       const osmFiltered = osmCenters.filter(
         (c) => c.supported_brands.length === 0 || c.supported_brands.some((sb) => sb.includes(bLower))
       );
-      list = [...dbCenters, ...(showOsm ? osmFiltered : [])];
+      list = [...dbCenters, ...supplierPins, ...(showOsm ? osmFiltered : [])];
     }
     return list;
-  }, [dbCenters, osmCenters, sourceFilter, showOsm, brand]);
+  }, [dbCenters, supplierPins, osmCenters, sourceFilter, showOsm, brand]);
 
   const counts = useMemo(() => {
     const partners = dbCenters.filter((c) => c.source_type === 'registered_partner').length;
     const official = dbCenters.filter((c) => c.source_type === 'official_agent').length;
-    return { partners, official, osm: showOsm ? osmCenters.length : 0 };
-  }, [dbCenters, osmCenters, showOsm]);
+    return { partners, official, suppliers: supplierPins.length, osm: showOsm ? osmCenters.length : 0 };
+  }, [dbCenters, supplierPins, osmCenters, showOsm]);
 
   const locateMe = () => {
     setGeoError('');
+    setPickMode(false);
     if (!navigator.geolocation) {
-      setGeoError(t('geoUnsupported'));
+      setGeoError(`${t('geoUnsupported')} ${t('geoIosHint')}`);
       return;
     }
+    setLocating(true);
+
+    const onSuccess = (pos) => {
+      setLocating(false);
+      const coords = {
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        lng: Number(pos.coords.longitude.toFixed(6)),
+      };
+      setUserCoords(coords);
+      setGeoError('');
+      loadDbCenters(coords);
+    };
+
+    const onFailure = (err) => {
+      setLocating(false);
+      const base = err?.code === 1 ? t('geoPermissionDenied') : t('geoUnavailable');
+      setGeoError(`${base} ${t('geoIosHint')}`);
+    };
+
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        setUserCoords(coords);
-        setGeoError('');
-        loadDbCenters(coords);
-      },
+      onSuccess,
       (err) => {
-        setGeoError(
-          err?.code === 1 ? t('geoPermissionDenied') : t('geoUnavailable')
+        if (err?.code === 1) {
+          onFailure(err);
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          onSuccess,
+          onFailure,
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 }
         );
       },
-      { enableHighAccuracy: false, timeout: 10000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   };
+
+  const handleMapPick = useCallback((coords) => {
+    setUserCoords(coords);
+    setPickMode(false);
+    setGeoError('');
+    loadDbCenters(coords);
+  }, [loadDbCenters]);
 
   const renderSourceBadge = (c) => {
     if (c.source_type === 'official_agent') {
       return (
         <span className="badge badge-amber">
           <ShieldCheck size={12} /> {t('badgeOfficialAgent')}
+        </span>
+      );
+    }
+    if (c.source_type === 'verified_supplier') {
+      return (
+        <span className="badge" style={{ background: 'rgba(124, 58, 237, 0.14)', color: '#7c3aed' }}>
+          <ShieldCheck size={12} /> {t('badgeVerifiedSupplier')}
         </span>
       );
     }
@@ -170,9 +211,17 @@ export default function ServiceCentersPage() {
           <h1>{t('centersTitle')}</h1>
           <p className="muted">{t('centersSubtitle')}</p>
         </div>
-        <div className="row" style={{ flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-outline" onClick={locateMe}>
-            <Navigation size={16} /> {t('useMyLocation')}
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <button type="button" id="centers-gps-btn" className="btn btn-primary btn-sm" onClick={locateMe} disabled={locating}>
+            <Navigation size={15} /> {locating ? t('locatingGps') : t('useMyLocation')}
+          </button>
+          <button
+            type="button"
+            id="centers-pick-map-btn"
+            className={`btn btn-sm ${pickMode ? 'btn-danger' : 'btn-outline'}`}
+            onClick={() => setPickMode((p) => !p)}
+          >
+            <MapPin size={15} /> {pickMode ? t('pickLocationOnMapActive') : t('pickLocationOnMap')}
           </button>
           {showOsm && (
             <button
@@ -186,6 +235,30 @@ export default function ServiceCentersPage() {
           )}
         </div>
       </div>
+
+      {userCoords && (
+        <div className="alert alert-success row-between small" style={{ flexWrap: 'wrap', gap: 8 }} id="centers-location-active">
+          <span>
+            {t('locationActiveBanner')} · <span className="mono" dir="ltr">{userCoords.lat.toFixed(5)}, {userCoords.lng.toFixed(5)}</span>
+          </span>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => {
+              setUserCoords(null);
+              loadDbCenters(null);
+            }}
+          >
+            {t('clearMyLocation')}
+          </button>
+        </div>
+      )}
+
+      {pickMode && (
+        <div className="alert alert-info small" id="centers-pick-banner">
+          {t('pickLocationOnMapActive')}
+        </div>
+      )}
 
       {geoError && (
         <div className="alert alert-warn small" role="alert">
@@ -226,6 +299,7 @@ export default function ServiceCentersPage() {
             <select id="centers-source" className="select" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}>
               <option value="all">{t('sourceAll')}</option>
               <option value="official">{t('sourceOfficialOnly')}</option>
+              <option value="suppliers">{t('sourceSuppliersOnly')}</option>
               <option value="osm">{t('sourceOsmOnly')}</option>
             </select>
           </div>
@@ -244,6 +318,7 @@ export default function ServiceCentersPage() {
           <div className="row small" style={{ flexWrap: 'wrap', gap: 8 }}>
             <span className="badge badge-green">● {t('legendPartner')} ({counts.partners})</span>
             <span className="badge badge-amber">● {t('legendOfficial')} ({counts.official})</span>
+            <span className="badge" style={{ background: 'rgba(124, 58, 237, 0.14)', color: '#7c3aed' }}>● {t('legendSupplier')} ({counts.suppliers})</span>
             <span className="badge badge-primary">● {t('legendOsm')} ({counts.osm})</span>
           </div>
         </div>
@@ -251,7 +326,7 @@ export default function ServiceCentersPage() {
         {osmLoading && (
           <div className="small muted">{t('osmLoadingMsg')}</div>
         )}
-        {osmError && showOsm && sourceFilter !== 'official' && (
+        {osmError && showOsm && sourceFilter !== 'official' && sourceFilter !== 'suppliers' && (
           <div className="small" style={{ color: 'var(--warn-fg, #b45309)' }}>
             {t('osmUnavailableMsg')}
           </div>
@@ -265,6 +340,8 @@ export default function ServiceCentersPage() {
         selectedId={selected?.id}
         onSelect={setSelected}
         lang={lang}
+        pickMode={pickMode}
+        onMapPick={handleMapPick}
       />
 
       {loading && osmLoading ? (

@@ -1,6 +1,6 @@
 const express = require('express');
 const { getDb } = require('../db/connection');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { optionalAuth, requireAuth, requireRole } = require('../middleware/auth');
 const { safeJsonParse, toNullableInt } = require('../utils/validation');
 const { createNotification } = require('../utils/notifications');
 
@@ -160,7 +160,7 @@ router.get('/', (req, res) => {
 });
 
 // GET /api/parts/:id (full specs + compatibility + ALL verified supplier offers for side-by-side comparison)
-router.get('/:id', (req, res) => {
+router.get('/:id', optionalAuth, (req, res) => {
   const db = getDb();
   const part = db.prepare(`
     SELECT p.*, c.slug AS category_slug, c.name_en AS category_name_en, c.name_ar AS category_name_ar
@@ -188,6 +188,8 @@ router.get('/:id', (req, res) => {
     SELECT o.*,
       s.business_name_en AS supplier_name_en, s.business_name_ar AS supplier_name_ar,
       s.governorate AS supplier_governorate, s.city AS supplier_city,
+      s.address_en AS supplier_address_en, s.address_ar AS supplier_address_ar,
+      s.latitude AS supplier_latitude, s.longitude AS supplier_longitude,
       s.phone AS supplier_phone, s.whatsapp AS supplier_whatsapp, s.email AS supplier_email,
       s.verification_status AS supplier_verification_status
     FROM supplier_offers o
@@ -207,11 +209,30 @@ router.get('/:id', (req, res) => {
     spread_egp: priced.length >= 2 ? Math.round((Math.max(...priced) - Math.min(...priced)) * 100) / 100 : null,
   };
 
+  let my_pending_offers = [];
+  if (
+    req.user &&
+    req.user.role === 'supplier' &&
+    req.user.supplier &&
+    req.user.supplier.verification_status !== 'verified'
+  ) {
+    my_pending_offers = db.prepare(`
+      SELECT o.*,
+        s.business_name_en AS supplier_name_en, s.business_name_ar AS supplier_name_ar,
+        s.verification_status AS supplier_verification_status
+      FROM supplier_offers o
+      JOIN suppliers s ON s.id = o.supplier_id
+      WHERE o.spare_part_id = ? AND o.supplier_id = ? AND o.is_active = 1
+      ORDER BY o.updated_at DESC
+    `).all(part.id, req.user.supplier.id);
+  }
+
   res.json({
     part: { ...part, specs: safeJsonParse(part.specs_json, {}), price_status: price_comparison.price_status },
     compatible_vehicles,
     offers,
     price_comparison,
+    my_pending_offers,
   });
 });
 

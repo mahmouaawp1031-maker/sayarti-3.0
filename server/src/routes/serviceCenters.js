@@ -77,10 +77,43 @@ router.get('/', (req, res) => {
     return a.distance_km - b.distance_km;
   };
 
+  const supplierWhere = [`verification_status = 'verified'`, `latitude IS NOT NULL`, `longitude IS NOT NULL`];
+  const supplierParams = [];
+  if (governorate) { supplierWhere.push('governorate = ?'); supplierParams.push(governorate); }
+  if (q) {
+    supplierWhere.push(`(LOWER(business_name_en) LIKE ? OR business_name_ar LIKE ? OR LOWER(IFNULL(city,'')) LIKE ? OR LOWER(IFNULL(address_en,'')) LIKE ? OR IFNULL(address_ar,'') LIKE ?)`);
+    supplierParams.push(searchLower, searchRaw, searchLower, searchLower, searchRaw);
+  }
+
+  const suppliersWithLocation = db.prepare(`SELECT * FROM suppliers WHERE ${supplierWhere.join(' AND ')} ORDER BY business_name_en ASC`).all(...supplierParams)
+    .map((s) => {
+      const distance_km = lat && lng ? haversineKm(lat, lng, s.latitude, s.longitude) : null;
+      return {
+        id: `supplier-${s.id}`,
+        supplier_id: s.id,
+        source_type: 'verified_supplier',
+        name_en: s.business_name_en,
+        name_ar: s.business_name_ar,
+        governorate: s.governorate,
+        city: s.city,
+        address_en: s.address_en,
+        address_ar: s.address_ar,
+        phone: s.phone,
+        whatsapp: s.whatsapp,
+        latitude: s.latitude,
+        longitude: s.longitude,
+        verification_status: 'verified',
+        supported_brands: [],
+        services: [],
+        distance_km,
+      };
+    });
+
   let centers = [...registeredCenters, ...officialCenters];
   if (lat && lng) {
     registeredCenters.sort(byDistance);
     officialCenters.sort(byDistance);
+    suppliersWithLocation.sort(byDistance);
     centers.sort(byDistance);
   }
 
@@ -88,6 +121,7 @@ router.get('/', (req, res) => {
     centers,
     registered_centers: registeredCenters,
     official_centers: officialCenters,
+    suppliers_with_location: suppliersWithLocation,
   });
 });
 

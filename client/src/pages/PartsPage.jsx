@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Search, Bookmark, MessageSquare, ShieldCheck, X, AlertCircle } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Search, Bookmark, MessageSquare, ShieldCheck, X, AlertCircle, Navigation, Phone } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiRequest, formatEgp, formatDate } from '../api/client';
 
@@ -122,6 +122,13 @@ export default function PartsPage() {
           <p className="muted">{t('partsSubtitle')}</p>
         </div>
       </div>
+
+      {user?.role === 'supplier' && user?.supplier?.verification_status !== 'verified' && (
+        <div className="alert alert-warn row-between" style={{ flexWrap: 'wrap', gap: 10 }} id="parts-pending-supplier-banner">
+          <span>{t('pendingSupplierPartsBanner')}</span>
+          <Link to="/dashboard/supplier" className="btn btn-outline btn-sm">{t('dashSupplier')}</Link>
+        </div>
+      )}
 
       {/* Category Pills (all 13 categories) */}
       <div className="category-pills">
@@ -311,6 +318,24 @@ export default function PartsPage() {
                   </div>
                 )}
 
+                {/* Supplier's Own Pending Offer Preview */}
+                {selected.my_pending_offers?.length > 0 && (
+                  <div className="alert alert-warn stack-xs" id="parts-my-pending-offers">
+                    <strong>{t('yourPendingOfferHeading')}</strong>
+                    <div className="small">{t('yourPendingOfferNote')}</div>
+                    <div className="stack-xs" style={{ marginTop: 6 }}>
+                      {selected.my_pending_offers.map((po) => (
+                        <div key={po.id} className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                          <span className={`badge ${classBadge(po.condition_type)}`}>{t(po.condition_type)}</span>
+                          <strong>{po.price_egp != null ? formatEgp(po.price_egp, lang) : t('priceUnavailable')}</strong>
+                          <span className={`badge ${stockBadge(po.stock_status)}`}>{t(po.stock_status)}</span>
+                          <span className="badge badge-amber">{t('pendingOfferHiddenBadge')}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* Multi-Supplier Price Comparison */}
                 <div>
                   <div className="row-between" style={{ marginBottom: 10 }}>
@@ -344,46 +369,83 @@ export default function PartsPage() {
                             </tr>
                           </thead>
                           <tbody>
-                            {selected.offers.map((o) => (
-                              <tr key={o.id}>
-                                <td>
-                                  <strong>{lang === 'ar' ? o.supplier_name_ar : o.supplier_name_en}</strong>
-                                  <div className="small muted">{o.supplier_governorate} · {o.supplier_phone || '—'}</div>
-                                </td>
-                                <td><span className={`badge ${classBadge(o.condition_type)}`}>{t(o.condition_type)}</span></td>
-                                <td>{o.price_egp != null ? <span className="price-value">{formatEgp(o.price_egp, lang)}</span> : <span className="price-unavailable">{t('priceUnavailable')}</span>}</td>
-                                <td><span className={`badge ${stockBadge(o.stock_status)}`}>{t(o.stock_status)}</span></td>
-                                <td className="small">{(lang === 'ar' ? o.warranty_ar : o.warranty_en) || '—'}</td>
-                                <td className="small muted">{formatDate(o.last_price_update, lang)}</td>
-                                <td>
-                                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setInquiryForm({ ...inquiryForm, supplier_id: o.supplier_id, offer_id: o.id })}>
-                                    <MessageSquare size={14} /> {t('sendInquiry')}
-                                  </button>
-                                </td>
-                              </tr>
-                            ))}
+                            {selected.offers.map((o) => {
+                              const telHref = o.supplier_phone ? `tel:${String(o.supplier_phone).replace(/[^\d+]/g, '')}` : '';
+                              const hasCoords = o.supplier_latitude != null && o.supplier_longitude != null;
+                              const dirHref = hasCoords
+                                ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${o.supplier_latitude},${o.supplier_longitude}`)}`
+                                : '';
+                              return (
+                                <tr key={o.id}>
+                                  <td>
+                                    <strong>{lang === 'ar' ? o.supplier_name_ar : o.supplier_name_en}</strong>
+                                    <div className="small muted">
+                                      {o.supplier_governorate}
+                                      {telHref ? (
+                                        <> · <a href={telHref} dir="ltr" style={{ color: 'var(--primary)' }}><Phone size={12} style={{ verticalAlign: 'middle' }} /> {o.supplier_phone}</a></>
+                                      ) : ' · —'}
+                                    </div>
+                                    {hasCoords && (
+                                      <div style={{ marginTop: 4 }}>
+                                        <a href={dirHref} target="_blank" rel="noopener noreferrer" className="small" style={{ color: 'var(--primary)', fontWeight: 600 }}>
+                                          <Navigation size={12} style={{ verticalAlign: 'middle' }} /> {t('getDirections')}
+                                        </a>
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td><span className={`badge ${classBadge(o.condition_type)}`}>{t(o.condition_type)}</span></td>
+                                  <td>{o.price_egp != null ? <span className="price-value">{formatEgp(o.price_egp, lang)}</span> : <span className="price-unavailable">{t('priceUnavailable')}</span>}</td>
+                                  <td><span className={`badge ${stockBadge(o.stock_status)}`}>{t(o.stock_status)}</span></td>
+                                  <td className="small">{(lang === 'ar' ? o.warranty_ar : o.warranty_en) || '—'}</td>
+                                  <td className="small muted">{formatDate(o.last_price_update, lang)}</td>
+                                  <td>
+                                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setInquiryForm({ ...inquiryForm, supplier_id: o.supplier_id, offer_id: o.id })}>
+                                      <MessageSquare size={14} /> {t('sendInquiry')}
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
 
                       {/* Mobile Comparison Cards */}
                       <div className="mobile-only stack-sm">
-                        {selected.offers.map((o) => (
-                          <div key={o.id} className="card" style={{ background: 'var(--surface-elevated)' }}>
-                            <div className="row-between">
-                              <strong>{lang === 'ar' ? o.supplier_name_ar : o.supplier_name_en}</strong>
-                              <span className={`badge ${classBadge(o.condition_type)}`}>{t(o.condition_type)}</span>
+                        {selected.offers.map((o) => {
+                          const telHref = o.supplier_phone ? `tel:${String(o.supplier_phone).replace(/[^\d+]/g, '')}` : '';
+                          const hasCoords = o.supplier_latitude != null && o.supplier_longitude != null;
+                          const dirHref = hasCoords
+                            ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${o.supplier_latitude},${o.supplier_longitude}`)}`
+                            : '';
+                          return (
+                            <div key={o.id} className="card" style={{ background: 'var(--surface-elevated)' }}>
+                              <div className="row-between">
+                                <strong>{lang === 'ar' ? o.supplier_name_ar : o.supplier_name_en}</strong>
+                                <span className={`badge ${classBadge(o.condition_type)}`}>{t(o.condition_type)}</span>
+                              </div>
+                              <div className="row-between" style={{ marginTop: 8 }}>
+                                {o.price_egp != null ? <span className="price-value">{formatEgp(o.price_egp, lang)}</span> : <span className="price-unavailable">{t('priceUnavailable')}</span>}
+                                <span className={`badge ${stockBadge(o.stock_status)}`}>{t(o.stock_status)}</span>
+                              </div>
+                              <div className="small muted" style={{ marginTop: 6 }}>
+                                {o.supplier_governorate}
+                                {telHref ? <> · <a href={telHref} dir="ltr" style={{ color: 'var(--primary)' }}>{o.supplier_phone}</a></> : ' · —'}
+                                {' · '}{formatDate(o.last_price_update, lang)}
+                              </div>
+                              <div className="row" style={{ marginTop: 8, gap: 8 }}>
+                                <button type="button" className="btn btn-outline btn-sm" style={{ flex: 1 }} onClick={() => setInquiryForm({ ...inquiryForm, supplier_id: o.supplier_id, offer_id: o.id })}>
+                                  <MessageSquare size={14} /> {t('sendInquiry')}
+                                </button>
+                                {hasCoords && (
+                                  <a href={dirHref} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm">
+                                    <Navigation size={14} /> {t('getDirections')}
+                                  </a>
+                                )}
+                              </div>
                             </div>
-                            <div className="row-between" style={{ marginTop: 8 }}>
-                              {o.price_egp != null ? <span className="price-value">{formatEgp(o.price_egp, lang)}</span> : <span className="price-unavailable">{t('priceUnavailable')}</span>}
-                              <span className={`badge ${stockBadge(o.stock_status)}`}>{t(o.stock_status)}</span>
-                            </div>
-                            <div className="small muted" style={{ marginTop: 6 }}>{o.supplier_governorate} · {o.supplier_phone || '—'} · {formatDate(o.last_price_update, lang)}</div>
-                            <button type="button" className="btn btn-outline btn-sm" style={{ marginTop: 8, width: '100%' }} onClick={() => setInquiryForm({ ...inquiryForm, supplier_id: o.supplier_id, offer_id: o.id })}>
-                              <MessageSquare size={14} /> {t('sendInquiry')}
-                            </button>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </>
                   )}

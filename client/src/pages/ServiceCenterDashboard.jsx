@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { apiRequest, formatEgp, formatDate } from '../api/client';
+import LocationPicker from '../components/LocationPicker';
 
 export default function ServiceCenterDashboard() {
   const { lang, t } = useApp();
@@ -178,11 +179,16 @@ export default function ServiceCenterDashboard() {
           <div className="grid-2">
             <div className="field"><label className="label">{t('businessNameEn')}</label><input className="input" value={profile.name_en || ''} onChange={(e) => setProfile({ ...profile, name_en: e.target.value })} /></div>
             <div className="field"><label className="label">{t('businessNameAr')}</label><input className="input" value={profile.name_ar || ''} onChange={(e) => setProfile({ ...profile, name_ar: e.target.value })} /></div>
-            <div className="field"><label className="label">{t('phone')}</label><input className="input" value={profile.phone || ''} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} /></div>
+            <div className="field"><label className="label">{t('phone')}</label><input className="input" dir="ltr" value={profile.phone || ''} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} /></div>
             <div className="field"><label className="label">{t('city')}</label><input className="input" value={profile.city || ''} onChange={(e) => setProfile({ ...profile, city: e.target.value })} /></div>
-            <div className="field"><label className="label">Latitude</label><input className="input mono" value={profile.latitude ?? ''} onChange={(e) => setProfile({ ...profile, latitude: e.target.value })} /></div>
-            <div className="field"><label className="label">Longitude</label><input className="input mono" value={profile.longitude ?? ''} onChange={(e) => setProfile({ ...profile, longitude: e.target.value })} /></div>
           </div>
+          <LocationPicker
+            latitude={profile.latitude}
+            longitude={profile.longitude}
+            onChange={({ latitude, longitude }) => setProfile((prev) => ({ ...prev, latitude, longitude }))}
+            lang={lang}
+            t={t}
+          />
           <div className="field"><label className="label">{lang === 'ar' ? 'الماركات المدعومة (مفصولة بفاصلة)' : 'Supported brands (comma-separated slugs)'}</label><input className="input" value={Array.isArray(profile.supported_brands) ? profile.supported_brands.join(', ') : (profile.supported_brands || '')} onChange={(e) => setProfile({ ...profile, supported_brands: e.target.value })} /></div>
           <button type="submit" className="btn btn-primary">{t('save')}</button>
         </form>

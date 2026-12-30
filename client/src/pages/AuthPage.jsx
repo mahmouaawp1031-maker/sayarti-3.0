@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { apiRequest } from '../api/client';
+import LocationPicker from '../components/LocationPicker';
 
 export default function AuthPage({ mode = 'login' }) {
   const { lang, t, loginSuccess } = useApp();
@@ -10,6 +11,7 @@ export default function AuthPage({ mode = 'login' }) {
   const [form, setForm] = useState({
     email: '', password: '', full_name: '', phone: '', role: 'customer',
     business_name_en: '', business_name_ar: '', governorate: 'Cairo', city: '', address_en: '', address_ar: '',
+    latitude: '', longitude: '',
     commercial_reg_no: '', tax_card_no: '',
   });
   const [error, setError] = useState('');
@@ -122,6 +124,15 @@ export default function AuthPage({ mode = 'login' }) {
                   </div>
                 </div>
               )}
+              <LocationPicker
+                compact
+                height={200}
+                latitude={form.latitude}
+                longitude={form.longitude}
+                onChange={({ latitude, longitude }) => setForm((prev) => ({ ...prev, latitude, longitude }))}
+                lang={lang}
+                t={t}
+              />
             </div>
           )}
 

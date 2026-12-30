@@ -631,4 +631,128 @@ test('Google Gemini Free-Tier Car Diagnosis Suite', async (t) => {
       await stopAppServer(srv);
     }
   });
+
+  await t.test('Supplier location coordinates & pending offer self-visibility flow', async () => {
+    const port = 4617;
+    const srv = await startAppServer({
+      port,
+      dbPath,
+      envOverrides: {
+        ADMIN_BOOTSTRAP_EMAIL: 'admin@sayarti.eg',
+        ADMIN_BOOTSTRAP_PASSWORD: 'TestPassword123!',
+      },
+    });
+    try {
+      // 1. Register supplier with initial coordinates
+      const reg = await api(port, '/api/auth/register', {
+        method: 'POST',
+        body: {
+          email: 'loc-supplier@sayarti.eg',
+          password: 'SupPassword123!',
+          full_name: 'Loc Merchant',
+          role: 'supplier',
+          business_name_en: 'Nasr Auto Parts',
+          business_name_ar: 'النصر لقطع الغيار',
+          governorate: 'Cairo',
+          city: 'Nasr City',
+          phone: '01012345678',
+          latitude: 30.0566,
+          longitude: 31.3452,
+        },
+      });
+      assert.equal(reg.status, 201);
+      const supToken = reg.data.token;
+      const supId = reg.data.user.supplier.id;
+
+      // Reject out-of-range coordinates with HTTP 400
+      const badLat = await api(port, '/api/supplier/profile', {
+        method: 'PUT',
+        token: supToken,
+        body: { latitude: 120, longitude: 31.34 },
+      });
+      assert.equal(badLat.status, 400);
+
+      const badLng = await api(port, '/api/supplier/profile', {
+        method: 'PUT',
+        token: supToken,
+        body: { latitude: 30.05, longitude: 200 },
+      });
+      assert.equal(badLng.status, 400);
+
+      // Update coordinates cleanly
+      const upd = await api(port, '/api/supplier/profile', {
+        method: 'PUT',
+        token: supToken,
+        body: { latitude: 30.0612, longitude: 31.3518 },
+      });
+      assert.equal(upd.status, 200);
+      assert.equal(upd.data.profile.latitude, 30.0612);
+      assert.equal(upd.data.profile.longitude, 31.3518);
+
+      // 2. Pending supplier posts a 5,000 EGP offer on first part
+      const partsList = await api(port, '/api/parts?limit=5');
+      assert.equal(partsList.status, 200);
+      const partId = partsList.data.parts[0].id;
+
+      const offerRes = await api(port, '/api/supplier/offers', {
+        method: 'POST',
+        token: supToken,
+        body: { spare_part_id: partId, condition_type: 'original', price_egp: 5000, stock_status: 'in_stock', stock_quantity: 2 },
+      });
+      assert.equal(offerRes.status, 201);
+
+      // Public GET /api/parts/:id MUST still keep unverified offer hidden
+      const pubBefore = await api(port, `/api/parts/${partId}`);
+      assert.equal(pubBefore.status, 200);
+      assert.equal(pubBefore.data.offers.length, 0);
+      assert.equal(pubBefore.data.price_comparison.price_status, 'unavailable');
+      assert.deepEqual(pubBefore.data.my_pending_offers, []);
+
+      // Authenticated pending supplier sees their own saved offer in my_pending_offers
+      const supBefore = await api(port, `/api/parts/${partId}`, { token: supToken });
+      assert.equal(supBefore.status, 200);
+      assert.equal(supBefore.data.offers.length, 0);
+      assert.equal(supBefore.data.my_pending_offers.length, 1);
+      assert.equal(supBefore.data.my_pending_offers[0].price_egp, 5000);
+
+      // Pending supplier must NOT appear on public map yet
+      const mapBefore = await api(port, '/api/service-centers?lat=30.06&lng=31.35');
+      assert.equal(mapBefore.status, 200);
+      assert.ok(!mapBefore.data.suppliers_with_location.some((s) => s.supplier_id === supId));
+
+      // 3. Admin verifies supplier
+      const adminLogin = await api(port, '/api/auth/login', {
+        method: 'POST',
+        body: { email: 'admin@sayarti.eg', password: 'TestPassword123!' },
+      });
+      assert.equal(adminLogin.status, 200);
+      const verRes = await api(port, `/api/admin/businesses/suppliers/${supId}/verify`, {
+        method: 'PATCH',
+        token: adminLogin.data.token,
+        body: { status: 'verified' },
+      });
+      assert.equal(verRes.status, 200);
+
+      // Public GET /api/parts/:id now shows verified price + supplier coords
+      const pubAfter = await api(port, `/api/parts/${partId}`);
+      assert.equal(pubAfter.status, 200);
+      assert.equal(pubAfter.data.price_comparison.price_status, 'available');
+      assert.equal(pubAfter.data.offers.length, 1);
+      assert.equal(pubAfter.data.offers[0].price_egp, 5000);
+      assert.equal(pubAfter.data.offers[0].supplier_latitude, 30.0612);
+      assert.equal(pubAfter.data.offers[0].supplier_longitude, 31.3518);
+
+      // Public /api/service-centers now exposes supplier in suppliers_with_location with distance_km
+      const mapAfter = await api(port, '/api/service-centers?lat=30.06&lng=31.35');
+      assert.equal(mapAfter.status, 200);
+      const found = mapAfter.data.suppliers_with_location.find((s) => s.supplier_id === supId);
+      assert.ok(found);
+      assert.equal(found.source_type, 'verified_supplier');
+      assert.equal(found.latitude, 30.0612);
+      assert.equal(found.longitude, 31.3518);
+      assert.ok(typeof found.distance_km === 'number' && found.distance_km < 5);
+    } finally {
+      await stopAppServer(srv);
+    }
+  });
 });

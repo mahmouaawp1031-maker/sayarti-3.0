@@ -250,6 +250,8 @@ CREATE TABLE IF NOT EXISTS suppliers (
   city TEXT,
   address_en TEXT,
   address_ar TEXT,
+  latitude REAL,
+  longitude REAL,
   phone TEXT,
   whatsapp TEXT,
   email TEXT,

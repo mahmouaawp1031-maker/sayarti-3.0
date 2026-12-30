@@ -50,14 +50,19 @@ router.post('/register', (req, res) => {
     userId = Number(r.lastInsertRowid);
 
     if (role === 'supplier') {
+      const parsedLat = latitude !== undefined && latitude !== null && String(latitude).trim() !== '' ? Number(latitude) : null;
+      const parsedLng = longitude !== undefined && longitude !== null && String(longitude).trim() !== '' ? Number(longitude) : null;
+      const safeLat = parsedLat !== null && Number.isFinite(parsedLat) && parsedLat >= -90 && parsedLat <= 90 ? parsedLat : null;
+      const safeLng = parsedLng !== null && Number.isFinite(parsedLng) && parsedLng >= -180 && parsedLng <= 180 ? parsedLng : null;
       db.prepare(`
-        INSERT INTO suppliers (user_id, business_name_en, business_name_ar, governorate, city, address_en, address_ar, phone, whatsapp, email, commercial_reg_no, tax_card_no, verification_status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+        INSERT INTO suppliers (user_id, business_name_en, business_name_ar, governorate, city, address_en, address_ar, latitude, longitude, phone, whatsapp, email, commercial_reg_no, tax_card_no, verification_status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
       `).run(
         userId,
         business_name_en || full_name,
         business_name_ar || business_name_en || full_name,
         governorate, city || null, address_en || null, address_ar || null,
+        safeLat, safeLng,
         phone || null, whatsapp || phone || null, normalizedEmail,
         commercial_reg_no || null, tax_card_no || null
       );

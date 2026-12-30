@@ -28,6 +28,16 @@ function runMigrations(db = getDb()) {
   const schemaPath = path.join(__dirname, 'schema.sql');
   const sql = fs.readFileSync(schemaPath, 'utf8');
   db.exec(sql);
+
+  // Safe idempotent column migration for existing databases
+  const supplierCols = db.prepare('PRAGMA table_info(suppliers)').all().map((c) => c.name);
+  if (!supplierCols.includes('latitude')) {
+    db.exec('ALTER TABLE suppliers ADD COLUMN latitude REAL');
+  }
+  if (!supplierCols.includes('longitude')) {
+    db.exec('ALTER TABLE suppliers ADD COLUMN longitude REAL');
+  }
+
   return db;
 }
 
